@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>뚝딱 엑셀 도표 메이커 (모바일형)</title>
+    <!-- 라이브러리 로드 보강 (Production 버전 사용) -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Jua&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f1f5f9;
+            touch-action: manipulation;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+        .handwriting {
+            font-family: 'Jua', sans-serif;
+        }
+        .excel-table {
+            border-collapse: collapse;
+            width: 100%;
+            background: white;
+            border: 2px solid #475569;
+        }
+        .excel-table th, .excel-table td {
+            border: 1px solid #cbd5e1;
+            padding: 0;
+            height: 44px;
+            min-width: 80px;
+        }
+        .excel-table th {
+            background-color: #f1f5f9;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .excel-table input {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            outline: none;
+            padding: 4px 8px;
+            font-size: 16px;
+            text-align: center;
+            border: none;
+        }
+        .excel-table input:focus {
+            background-color: #eff6ff;
+            box-shadow: inset 0 0 0 2px #3b82f6;
+        }
+        .index-col {
+            background-color: #e2e8f0;
+            text-align: center;
+            width: 50px;
+            min-width: 50px !important;
+            font-weight: bold;
+            color: #64748b;
+        }
+        .scroll-container::-webkit-scrollbar {
+            height: 6px;
+        }
+        .scroll-container::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        /* 초기 로딩 시 하얀 화면 방지 */
+        #root:empty {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: #f1f5f9;
+        }
+        #root:empty::after {
+            content: "로딩 중...";
+            font-size: 1.2rem;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        const Icon = ({ children, viewBox = "0 0 24 24" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox={viewBox} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                {children}
+            </svg>
+        );
+
+        const PlusIcon = () => <Icon><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></Icon>;
+        const SaveIcon = () => <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></Icon>;
+
+        function App() {
+            const [inputText, setInputText] = useState("");
+            const [mode, setMode] = useState("input");
+            const [tableData, setTableData] = useState({ title: "나의 모바일 도표", headers: [], rows: [] });
+            const printRef = useRef(null);
+
+            const handleAnalyze = () => {
+                const text = inputText.trim();
+                if (!text) {
+                    alert("내용을 입력해주세요!");
+                    return;
+                }
+
+                const lines = text.split('\n').filter(l => l.trim() !== "");
+                const parsedRows = lines.map(line => line.split(/[,/|\t]+/).map(p => p.trim()));
+                const maxCols = Math.max(...parsedRows.map(r => r.length));
+                
+                const headers = ["#"];
+                for(let i = 0; i < maxCols; i++) {
+                    headers.push(String.fromCharCode(65 + i));
+                }
+                
+                const rows = parsedRows.map((r, i) => {
+                    const rowData = [String(i + 1), ...r];
+                    while(rowData.length < headers.length) rowData.push("");
+                    return rowData;
+                });
+
+                setTableData({ title: "새로운 도표", headers, rows });
+                setMode("preview");
+            };
+
+            const handleDownload = async () => {
+                if (!printRef.current) return;
+                try {
+                    const canvas = await html2canvas(printRef.current, { 
+                        scale: 2,
+                        backgroundColor: "#ffffff",
+                        logging: false,
+                        useCORS: true 
+                    });
+                    const link = document.createElement("a");
+                    link.href = canvas.toDataURL("image/png");
+                    link.download = `${tableData.title}.png`;
+                    link.click();
+                } catch (err) {
+                    console.error("이미지 저장 중 오류 발생:", err);
+                    alert("이미지 저장에 실패했습니다.");
+                }
+            };
+
+            const addRow = () => {
+                const newRow = Array(tableData.headers.length).fill("");
+                newRow[0] = String(tableData.rows.length + 1);
+                setTableData(prev => ({ ...prev, rows: [...prev.rows, newRow] }));
+            };
+
+            const addCol = () => {
+                const nextChar = String.fromCharCode(64 + tableData.headers.length);
+                setTableData(prev => ({
+                    ...prev,
+                    headers: [...prev.headers, nextChar],
+                    rows: prev.rows.map(r => [...r, ""])
+                }));
+            };
+
+            const updateHeader = (i, val) => {
+                const newHeaders = [...tableData.headers];
+                newHeaders[i] = val;
+                setTableData(prev => ({ ...prev, headers: newHeaders }));
+            };
+
+            const updateCell = (rIdx, cIdx, val) => {
+                const newRows = [...tableData.rows];
+                newRows[rIdx][cIdx] = val;
+                setTableData(prev => ({ ...prev, rows: newRows }));
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col items-center p-4">
+                    <header className="py-8 text-center">
+                        <h1 className="text-4xl font-bold text-blue-800 handwriting">📱 뚝딱 엑셀</h1>
+                        <p className="text-slate-500 mt-2 font-medium">입력만 하면 표가 생겨요!</p>
+                    </header>
+
+                    <main className="w-full max-w-2xl">
+                        {mode === "input" ? (
+                            <div className="bg-white p-6 rounded-3xl shadow-xl border border-slate-200">
+                                <label className="block text-slate-700 font-bold mb-3 ml-1">내용을 적어주세요 👇</label>
+                                <textarea 
+                                    className="w-full h-64 p-5 border-2 border-slate-100 rounded-2xl mb-4 outline-none focus:border-blue-400 bg-slate-50 text-base transition-all"
+                                    placeholder="예시:&#13;&#10;품목, 가격, 비고&#13;&#10;사과, 1000, 맛있음&#13;&#10;포도, 2000, 달콤함"
+                                    value={inputText}
+                                    onChange={(e) => setInputText(e.target.value)}
+                                />
+                                <button 
+                                    onClick={handleAnalyze}
+                                    className="w-full py-5 bg-blue-600 text-white rounded-2xl font-bold text-xl shadow-lg active:scale-95 transition-transform"
+                                >
+                                    도표 만들기
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-4">
+                                <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+                                    <div ref={printRef} className="p-5 bg-white">
+                                        <input 
+                                            className="text-2xl font-bold text-center w-full mb-6 outline-none border-b-2 border-transparent focus:border-blue-200 handwriting"
+                                            value={tableData.title}
+                                            onChange={(e) => setTableData(prev => ({...prev, title: e.target.value}))}
+                                        />
+                                        <div className="overflow-x-auto scroll-container border rounded-lg">
+                                            <table className="excel-table">
+                                                <thead>
+                                                    <tr>
+                                                        {tableData.headers.map((h, i) => (
+                                                            <th key={i} className={i === 0 ? 'index-col' : ''}>
+                                                                <input 
+                                                                    value={h}
+                                                                    onChange={(e) => updateHeader(i, e.target.value)}
+                                                                />
+                                                            </th>
+                                                        ))}
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {tableData.rows.map((row, rIdx) => (
+                                                        <tr key={rIdx}>
+                                                            {row.map((cell, cIdx) => (
+                                                                <td key={cIdx} className={cIdx === 0 ? 'index-col' : ''}>
+                                                                    <input 
+                                                                        value={cell} 
+                                                                        onChange={(e) => updateCell(rIdx, cIdx, e.target.value)}
+                                                                    />
+                                                                </td>
+                                                            ))}
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-4 bg-slate-50 border-t flex flex-wrap gap-2">
+                                        <button onClick={addRow} className="flex-1 flex items-center justify-center gap-2 py-3 bg-white border border-slate-300 rounded-xl font-bold text-slate-600 active:bg-slate-100">
+                                            <PlusIcon /> 줄 추가
+                                        </button>
+                                        <button onClick={addCol} className="flex-1 flex items-center justify-center gap-2 py-3 bg-white border border-slate-300 rounded-xl font-bold text-slate-600 active:bg-slate-100">
+                                            <PlusIcon /> 칸 추가
+                                        </button>
+                                        <button onClick={() => setMode("input")} className="w-full flex items-center justify-center gap-2 py-2 text-slate-400 text-sm">
+                                            ← 다시 입력하기
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <button 
+                                    onClick={handleDownload}
+                                    className="w-full py-5 bg-green-600 text-white rounded-2xl font-bold text-lg shadow-lg flex items-center justify-center gap-3 active:scale-95 transition-transform"
+                                >
+                                    <SaveIcon /> 이미지로 저장하기
+                                </button>
+                                <p className="text-center text-slate-400 text-xs">칸을 터치하여 내용을 직접 수정할 수 있습니다.</p>
+                            </div>
+                        )}
+                    </main>
+                    <footer className="mt-auto py-6 text-slate-400 text-xs">
+                        &copy; 2024 뚝딱 도표 메이커
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
